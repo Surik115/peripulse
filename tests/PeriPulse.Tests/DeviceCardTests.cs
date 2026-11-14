@@ -14,7 +14,7 @@ public sealed class DeviceCardTests
     {
         var last = new BatteryMeasurement(89, DateTimeOffset.UnixEpoch, BatteryAccuracy.Estimated);
         var snapshots = new BatterySnapshot((BatteryStatus)status, last);
-        var cards = DeviceCard.FromSnapshot("Attack Shark R5 Ultra", snapshots);
+        var cards = DeviceCard.FromSnapshots("Attack Shark R5 Ultra", snapshots, "Logitech G435 SE", new(BatteryStatus.Unknown));
 
         Assert.AreEqual(description, cards[0].Status);
         Assert.IsFalse(cards[0].HasCharge);
@@ -26,20 +26,34 @@ public sealed class DeviceCardTests
     [DataRow(19, true)]
     [DataRow(20, false)]
     [DataRow(100, false)]
-    public void MeasuredChargeUsesTheWarningThresholdAndFutureDevicesHaveNoValues(int percent, bool low)
+    public void MouseChargeKeepsItsWarningThreshold(int percent, bool low)
     {
         var measurement = new BatteryMeasurement(percent, DateTimeOffset.UnixEpoch, BatteryAccuracy.Estimated);
-        var cards = DeviceCard.FromSnapshot("Attack Shark R5 Ultra", new BatterySnapshot(BatteryStatus.Available, measurement));
+        var cards = DeviceCard.FromSnapshots("Attack Shark R5 Ultra", new BatterySnapshot(BatteryStatus.Available, measurement),
+            "Logitech G435 SE", new(BatteryStatus.Unknown));
 
         Assert.HasCount(3, cards);
         Assert.AreEqual($"{percent}%", cards[0].Charge);
         Assert.AreEqual(low ? ChargeTone.Warning : ChargeTone.Accent, cards[0].Tone);
-        Assert.AreEqual("Logitech G435", cards[1].Name);
+        Assert.AreEqual("Logitech G435 SE", cards[1].Name);
+        Assert.AreEqual("Нет данных", cards[1].Status);
+        Assert.IsFalse(cards[1].HasCharge);
         Assert.AreEqual("AJAZZ AK832", cards[2].Name);
-        foreach (var future in cards.Skip(1))
-        {
-            Assert.AreEqual("Не поддерживается", future.Status);
-            Assert.IsFalse(future.HasCharge);
-        }
+        Assert.AreEqual("Не поддерживается", cards[2].Status);
+        Assert.IsFalse(cards[2].HasCharge);
+    }
+
+    [TestMethod]
+    public void HeadsetEstimateShowsSampleTimeAndHidesCachedChargeWhenDisconnected()
+    {
+        var reading = new BatteryMeasurement(96, DateTimeOffset.UnixEpoch, BatteryAccuracy.Estimated);
+        var mouse = new BatterySnapshot(BatteryStatus.Unknown);
+        var connected = DeviceCard.FromSnapshots("Mouse", mouse, "Logitech G435 SE", new(BatteryStatus.Available, reading));
+        Assert.AreEqual("≈96%", connected[1].Charge);
+        Assert.AreEqual($"Замер в {reading.MeasuredAt.ToLocalTime():HH:mm}", connected[1].Status);
+
+        var disconnected = DeviceCard.FromSnapshots("Mouse", mouse, "Logitech G435 SE", new(BatteryStatus.Disconnected, reading));
+        Assert.AreEqual("Не подключено", disconnected[1].Status);
+        Assert.AreEqual("—", disconnected[1].Charge);
     }
 }

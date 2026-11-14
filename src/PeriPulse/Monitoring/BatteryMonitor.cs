@@ -2,7 +2,7 @@ using PeriPulse.Devices;
 
 namespace PeriPulse.Monitoring;
 
-internal sealed class BatteryMonitor(IBatteryReader reader, TimeProvider timeProvider)
+internal sealed class BatteryMonitor(IBatteryReader reader, TimeProvider timeProvider, TimeSpan? interval = null)
 {
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(60);
     public const int LowBatteryThreshold = 20;
@@ -13,6 +13,8 @@ internal sealed class BatteryMonitor(IBatteryReader reader, TimeProvider timePro
 
     public BatterySnapshot Snapshot { get; private set; } = new(BatteryStatus.Unknown);
 
+    public void ScheduleNextAutomaticPoll() => _lastPollFinished = timeProvider.GetTimestamp();
+
     public async Task<BatteryUpdate?> RefreshAsync(bool manual, CancellationToken cancellationToken)
     {
         if (!await _pollGate.WaitAsync(0, cancellationToken))
@@ -22,7 +24,7 @@ internal sealed class BatteryMonitor(IBatteryReader reader, TimeProvider timePro
 
         try
         {
-            if (!manual && _lastPollFinished is { } lastPoll && timeProvider.GetElapsedTime(lastPoll) < PollInterval)
+            if (!manual && _lastPollFinished is { } lastPoll && timeProvider.GetElapsedTime(lastPoll) < (interval ?? PollInterval))
             {
                 return null;
             }
