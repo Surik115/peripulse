@@ -42,7 +42,8 @@ internal static class DesktopProgram
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         IBatteryReader reader = preview ? new PreviewBatteryReader() : new MouseProcessBatteryReader();
-        return app.Run(new MainWindow(reader, automaticPolling: !singleReading));
+        using var tray = new TrayApplication(app, reader, automaticPolling: !singleReading);
+        return app.Run();
     }
 
     private sealed class PreviewBatteryReader : IBatteryReader
