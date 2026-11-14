@@ -3,6 +3,7 @@ using System.Threading;
 using System.Windows;
 using PeriPulse.Devices;
 using PeriPulse.Devices.AttackShark;
+using PeriPulse.Devices.Logitech;
 using PeriPulse.Hid;
 using PeriPulse.Monitoring;
 
@@ -41,14 +42,16 @@ internal static class DesktopProgram
         }
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        IBatteryReader reader = preview ? new PreviewBatteryReader() : new MouseProcessBatteryReader();
-        using var tray = new TrayApplication(app, reader, automaticPolling: !singleReading);
+        IBatteryReader reader = preview ? new PreviewBatteryReader(AttackSharkBatteryProvider.DeviceName) : new MouseProcessBatteryReader();
+        IBatteryReader headset = preview ? new PreviewBatteryReader(LogitechG435BatteryProvider.DeviceName) : new HeadsetBatteryReader();
+        using var tray = new TrayApplication(app, reader, headset, automaticPolling: !singleReading,
+            headsetSettings: preview ? null : HeadsetPollingSettings.ForCurrentUser());
         return app.Run();
     }
 
-    private sealed class PreviewBatteryReader : IBatteryReader
+    private sealed class PreviewBatteryReader(string name) : IBatteryReader
     {
-        public string Name => AttackSharkBatteryProvider.DeviceName;
+        public string Name => name;
 
         public System.Threading.Tasks.Task<BatterySnapshot> ReadAsync(CancellationToken cancellationToken) =>
             System.Threading.Tasks.Task.FromResult(new BatterySnapshot(BatteryStatus.Unknown, Detail: "Предпросмотр без обращения к устройству."));

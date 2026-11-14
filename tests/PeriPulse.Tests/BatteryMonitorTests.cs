@@ -26,6 +26,26 @@ public sealed class BatteryMonitorTests
     }
 
     [TestMethod]
+    public async Task HeadsetScheduleWaitsFifteenMinutesAndAllowsAnImmediateManualRead()
+    {
+        var clock = new ManualClock();
+        var reader = new StubReader(_ => Task.FromResult(Reading(96)));
+        var monitor = new BatteryMonitor(reader, clock, TimeSpan.FromMinutes(15));
+        var token = TestContext.CancellationToken;
+
+        monitor.ScheduleNextAutomaticPoll();
+        Assert.IsNull(await monitor.RefreshAsync(manual: false, token));
+        clock.Advance(TimeSpan.FromMinutes(14));
+        Assert.IsNull(await monitor.RefreshAsync(manual: false, token));
+        Assert.IsNotNull(await monitor.RefreshAsync(manual: true, token));
+        clock.Advance(TimeSpan.FromSeconds(899));
+        Assert.IsNull(await monitor.RefreshAsync(manual: false, token));
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.IsNotNull(await monitor.RefreshAsync(manual: false, token));
+        Assert.AreEqual(2, reader.Calls);
+    }
+
+    [TestMethod]
     public async Task SlowRequestPreventsConcurrentAutomaticAndManualReads()
     {
         var clock = new ManualClock();

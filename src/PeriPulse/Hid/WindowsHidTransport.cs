@@ -85,9 +85,27 @@ internal sealed class WindowsHidTransport : IHidTransport
         throw new IOException("Список HID менялся во время обнаружения устройств.");
     }
 
-    private static SafeFileHandle Open(string path, uint access)
+    internal SafeFileHandle OpenOverlappedCollection(HidCollection collection, ushort revision)
     {
-        var handle = CreateFileW(path, access, ShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+        var handle = Open(collection.Path, ReadWriteAccess, flags: 0x40000000);
+        try
+        {
+            if (ReadCollection(handle, collection.Path, out ushort actualRevision) != collection
+                || actualRevision != revision)
+                throw new IOException("Параметры или USB-ревизия коллекции HID не соответствуют диагностике.");
+
+            return handle;
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
+    }
+
+    private static SafeFileHandle Open(string path, uint access, uint flags = 0)
+    {
+        var handle = CreateFileW(path, access, ShareReadWrite, IntPtr.Zero, OpenExisting, flags, IntPtr.Zero);
         if (!handle.IsInvalid)
         {
             return handle;
@@ -98,13 +116,17 @@ internal sealed class WindowsHidTransport : IHidTransport
         throw error;
     }
 
-    private static HidCollection ReadCollection(SafeFileHandle handle, string path)
+    private static HidCollection ReadCollection(SafeFileHandle handle, string path) => ReadCollection(handle, path, out _);
+
+    private static HidCollection ReadCollection(SafeFileHandle handle, string path, out ushort revision)
     {
         var attributes = new HidAttributes { Size = Marshal.SizeOf<HidAttributes>() };
         if (!HidD_GetAttributes(handle, ref attributes))
         {
             throw NativeFailure("HidD_GetAttributes");
         }
+
+        revision = attributes.VersionNumber;
 
         if (!HidD_GetPreparsedData(handle, out IntPtr data))
         {

@@ -31,7 +31,7 @@
                                TextTrimming="CharacterEllipsis" FontSize="13" />
                     <TextBlock Text="{Binding Status}" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,1,0,0" />
                 </StackPanel>
-                <StackPanel Grid.Column="2" Width="48" VerticalAlignment="Center">
+                <StackPanel x:Name="ChargeColumn" Grid.Column="2" Width="48" VerticalAlignment="Center">
                     <TextBlock x:Name="ChargeLabel" Text="{Binding Charge}" TextAlignment="Right" FontSize="16"
                                FontWeight="SemiBold" Foreground="{StaticResource Muted}" />
                     <ProgressBar x:Name="ChargeBar" Value="{Binding Percent, Mode=OneWay, TargetNullValue=0}" Height="3" Maximum="100"
@@ -52,6 +52,7 @@
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding Kind}" Value="Headset">
                 <Setter TargetName="DeviceIcon" Property="Data" Value="{StaticResource HeadsetIcon}" />
+                <Setter TargetName="ChargeColumn" Property="Width" Value="60" />
             </DataTrigger>
             <DataTrigger Binding="{Binding Kind}" Value="Keyboard">
                 <Setter TargetName="DeviceIcon" Property="Data" Value="{StaticResource KeyboardIcon}" />

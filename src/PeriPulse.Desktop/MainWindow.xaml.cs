@@ -15,20 +15,24 @@ public partial class MainWindow : Window
     private const int DwmCaptionColor = 35;
     private const int DwmTextColor = 36;
 
-    internal MainWindow(bool automaticPolling)
+    internal MainWindow(bool automaticPolling, bool headsetAutomaticPolling)
     {
         InitializeComponent();
         AutomaticPollingBox.IsChecked = automaticPolling;
         AutomaticPollingBox.IsEnabled = automaticPolling;
+        HeadsetAutomaticPollingBox.IsChecked = headsetAutomaticPolling;
+        HeadsetAutomaticPollingBox.IsEnabled = automaticPolling;
     }
 
     internal event Action? RefreshRequested;
     internal event Action<bool>? AutomaticPollingChanged;
+    internal event Action<bool>? HeadsetAutomaticPollingChanged;
     internal bool AutomaticPolling => AutomaticPollingBox.IsChecked == true;
+    internal bool HeadsetAutomaticPolling => HeadsetAutomaticPollingBox.IsChecked == true;
     internal bool CanHideToTray { get; set; }
     internal bool CanRefresh { set => RefreshButton.IsEnabled = value; }
 
-    internal void Render(IReadOnlyList<DeviceCard> cards, BatterySnapshot snapshot)
+    internal void Render(IReadOnlyList<DeviceCard> cards, BatterySnapshot snapshot, BatterySnapshot headset)
     {
         Cards.ItemsSource = cards;
         DetailText.Text = snapshot.Detail ?? string.Empty;
@@ -36,7 +40,11 @@ public partial class MainWindow : Window
         WarningText.Visibility = cards[0] is { HasCharge: true, Tone: ChargeTone.Warning } ? Visibility.Visible : Visibility.Collapsed;
         string time = snapshot.LastSuccessfulMeasurement?.MeasuredAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss") ?? "—";
         LastReadingText.Text = $"Последний замер R5 Ultra · {time}";
+        HeadsetDetailText.Text = headset.Status == BatteryStatus.Error ? headset.Detail : string.Empty;
+        HeadsetDetailText.Visibility = string.IsNullOrEmpty(HeadsetDetailText.Text) ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    internal void ShowHeadsetSaveError(bool show) => HeadsetSaveError.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
 
     internal void ShowFromTray()
     {
@@ -50,6 +58,7 @@ public partial class MainWindow : Window
 
     private void Refresh_Click(object sender, RoutedEventArgs e) => RefreshRequested?.Invoke();
     private void AutomaticPolling_Changed(object sender, RoutedEventArgs e) => AutomaticPollingChanged?.Invoke(AutomaticPolling);
+    private void HeadsetAutomaticPolling_Changed(object sender, RoutedEventArgs e) => HeadsetAutomaticPollingChanged?.Invoke(HeadsetAutomaticPolling);
 
     protected override void OnClosing(CancelEventArgs e)
     {

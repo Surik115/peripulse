@@ -64,6 +64,15 @@
                               Foreground="{StaticResource Ink}" Checked="AutomaticPolling_Changed"
                               Unchecked="AutomaticPolling_Changed" />
                 </DockPanel>
+                <CheckBox x:Name="HeadsetAutomaticPollingBox" Margin="0,12,0,0" Foreground="{StaticResource Ink}"
+                          Content="G435 SE · автообновление раз в 15 минут"
+                          Checked="HeadsetAutomaticPolling_Changed" Unchecked="HeadsetAutomaticPolling_Changed" />
+                <TextBlock Text="Запрос заряда G435 SE может кратко прервать звук."
+                           Margin="0,4,0,0" Foreground="{StaticResource Muted}" TextWrapping="Wrap" />
+                <TextBlock x:Name="HeadsetDetailText" Margin="0,4,0,0" Foreground="{StaticResource Muted}"
+                           TextWrapping="Wrap" Visibility="Collapsed" />
+                <TextBlock x:Name="HeadsetSaveError" Text="Режим G435 SE действует до закрытия приложения. Сохранить настройку не удалось."
+                           Margin="0,4,0,0" Foreground="{StaticResource Warning}" TextWrapping="Wrap" Visibility="Collapsed" />
             </StackPanel>
         </Border>
     </StackPanel>

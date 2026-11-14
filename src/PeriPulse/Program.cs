@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using PeriPulse.Devices;
 using PeriPulse.Devices.AttackShark;
+using PeriPulse.Devices.Logitech;
 using PeriPulse.Hid;
 
 return await RunAsync(args);
@@ -9,12 +10,15 @@ static async Task<int> RunAsync(string[] args)
 {
     if (args is ["--help"] or ["-h"])
     {
-        Console.WriteLine("PeriPulse [--inspect | --probe-battery]");
-        Console.WriteLine("Без аргументов: статус. --inspect: метаданные HID. --probe-battery: разовый служебный запрос.");
+        Console.WriteLine("PeriPulse [--inspect | --inspect-g435 | --probe-battery | --probe-g435]");
+        Console.WriteLine("Без аргументов: статус. --inspect и --inspect-g435: метаданные HID. --probe-battery: разовый запрос R5 Ultra.");
+        Console.WriteLine("--probe-g435: один служебный запрос G435 SE с временной паузой звука и микрофона.");
+        Console.WriteLine("--probe-g435 --allow-remote-mode: разрешить переход в режим 1 на один сеанс. После пробы может потребоваться переподключить приёмник.");
         return 0;
     }
 
-    if (args.Length > 1 || args is [not ("--inspect" or "--probe-battery")])
+    bool allowG435ModeChange = args is ["--probe-g435", "--allow-remote-mode"];
+    if (!allowG435ModeChange && (args.Length > 1 || args is [not ("--inspect" or "--inspect-g435" or "--probe-battery" or "--probe-g435")]))
     {
         Console.Error.WriteLine("Неизвестные аргументы. Используйте --help.");
         return 2;
@@ -26,15 +30,45 @@ static async Task<int> RunAsync(string[] args)
         return 1;
     }
 
-    var mouse = new AttackSharkBatteryProvider(new WindowsHidTransport());
+    var transport = new WindowsHidTransport();
+    if (args is ["--probe-g435"] || allowG435ModeChange)
+    {
+        try
+        {
+            var result = LogitechG435BatteryProvider.ProbeWindows(CancellationToken.None, allowG435ModeChange);
+            Console.WriteLine($"G435 SE: {result.Status}. {result.Detail}");
+            if (result.Millivolts is int millivolts)
+                Console.WriteLine($"Напряжение: {millivolts} мВ");
+            return result.Status == BatteryStatus.Available ? 0 : 1;
+        }
+        catch (IOException ex)
+        {
+            Console.Error.WriteLine($"G435 SE: {ex.Message}");
+            return 1;
+        }
+    }
+
+    var mouse = new AttackSharkBatteryProvider(transport);
     using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
     CancellationToken cancellationToken = deadline.Token;
     try
     {
-        if (args is ["--inspect"])
+        if (args is ["--inspect" or "--inspect-g435"])
         {
-            PrintReceiver(mouse);
-            var collections = await Task.Run(() => mouse.Inspect(cancellationToken), cancellationToken).WaitAsync(cancellationToken);
+            bool inspectHeadset = args[0] == "--inspect-g435";
+            var headsetReceiver = LogitechG435BatteryProvider.ReceiverId;
+            if (inspectHeadset)
+            {
+                Console.WriteLine($"Приёмник Logitech G435 SE ({headsetReceiver}, USB LIGHTSPEED)");
+            }
+            else
+            {
+                PrintReceiver(mouse);
+            }
+
+            var collections = await Task.Run(() => inspectHeadset
+                ? transport.Discover(headsetReceiver, cancellationToken)
+                : mouse.Inspect(cancellationToken), cancellationToken).WaitAsync(cancellationToken);
             Console.WriteLine($"Коллекций HID: {collections.Count}");
             foreach (var collection in collections)
             {
