@@ -6,8 +6,9 @@ internal sealed record R5UltraProbeResult(BatterySnapshot Snapshot, byte? Candid
 
 internal sealed class AttackSharkBatteryProvider(IHidTransport transport) : IBatteryProvider
 {
+    public const string DeviceName = "Attack Shark R5 Ultra";
     public static readonly HidDeviceId ReceiverId = new(0x373e, 0x0047);
-    public string Name => "Attack Shark R5 Ultra";
+    public string Name => DeviceName;
 
     public IReadOnlyList<HidCollection> Inspect(CancellationToken cancellationToken) =>
         transport.Discover(ReceiverId, cancellationToken);

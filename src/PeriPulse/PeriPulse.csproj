@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="PeriPulse.Desktop" />
     <InternalsVisibleTo Include="PeriPulse.Tests" />
   </ItemGroup>
 </Project>
