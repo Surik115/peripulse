@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using PeriPulse.Devices;
 using PeriPulse.Devices.AttackShark;
 using PeriPulse.Hid;
@@ -107,6 +108,123 @@ public sealed class AttackSharkBatteryProviderTests
     }
 
     [TestMethod]
+    public async Task ConcurrentProbeTimesOutBeforeOpeningReceiverWhileFirstProbeIsReading()
+    {
+        string mutexName = $@"Local\PeriPulse.Tests.{Guid.NewGuid():N}";
+        using var reading = new ManualResetEventSlim();
+        using var finishReading = new ManualResetEventSlim();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var first = new FakeTransport { Collections = [BatteryCollection] };
+        first.Session.Reports.Enqueue(Acknowledgment());
+        first.Session.Reports.Enqueue(DataReport(88));
+        first.Session.BeforeRead = count =>
+        {
+            if (count == 2)
+            {
+                reading.Set();
+                finishReading.Wait(deadline.Token);
+            }
+        };
+        var second = new FakeTransport { Collections = [BatteryCollection] };
+        second.Session.Reports.Enqueue(DataReport(89));
+        var contender = new AttackSharkBatteryProvider(second, mutexName);
+        var pending = Task.Run(() => new AttackSharkBatteryProvider(first, mutexName).ProbeBattery(deadline.Token));
+
+        try
+        {
+            reading.Wait(deadline.Token);
+            var busy = contender.ProbeBattery(deadline.Token);
+            Assert.AreEqual(BatteryStatus.Error, busy.Snapshot.Status);
+            Assert.IsNull(busy.Candidate);
+            Assert.IsNull(busy.Snapshot.CurrentMeasurement);
+            Assert.AreEqual(0, second.OpenCount);
+        }
+        finally
+        {
+            finishReading.Set();
+            await pending;
+        }
+
+        Assert.AreEqual((byte?)88, (await pending).Candidate);
+        Assert.AreEqual((byte?)89, contender.ProbeBattery(deadline.Token).Candidate);
+    }
+
+    [TestMethod]
+    public async Task ProbeRespectsMutexHeldByAnotherProcess()
+    {
+        string mutexName = $@"Global\PeriPulse.Tests.{Guid.NewGuid():N}";
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true
+        };
+        foreach (string argument in new[] { "-NoProfile", "-NonInteractive", "-Command" })
+            start.ArgumentList.Add(argument);
+        start.ArgumentList.Add($$"""
+            $ErrorActionPreference = 'Stop'
+            $mutex = [Threading.Mutex]::new($false, '{{mutexName}}')
+            if (!$mutex.WaitOne(1000)) { exit 1 }
+            try {
+                [Console]::WriteLine('locked')
+                $null = [Console]::ReadLine()
+            } finally {
+                $mutex.ReleaseMutex()
+                $mutex.Dispose()
+            }
+            """);
+
+        using var process = Process.Start(start)!;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var transport = new FakeTransport { Collections = [BatteryCollection] };
+        transport.Session.Reports.Enqueue(DataReport(89));
+        var provider = new AttackSharkBatteryProvider(transport, mutexName);
+        try
+        {
+            Assert.AreEqual("locked", await process.StandardOutput.ReadLineAsync(deadline.Token));
+            var busy = provider.ProbeBattery(deadline.Token);
+            Assert.AreEqual(BatteryStatus.Error, busy.Snapshot.Status);
+            Assert.IsNull(busy.Candidate);
+            Assert.AreEqual(0, transport.OpenCount);
+        }
+        finally
+        {
+            process.StandardInput.Close();
+            if (!process.WaitForExit(3000))
+                process.Kill();
+        }
+
+        Assert.AreEqual(0, process.ExitCode);
+        Assert.AreEqual((byte?)89, provider.ProbeBattery(deadline.Token).Candidate);
+    }
+
+    [TestMethod]
+    public void AbandonedTransactionSkipsExchangeAndReleasesTheMutexForTheNextProbe()
+    {
+        string mutexName = $@"Local\PeriPulse.Tests.{Guid.NewGuid():N}";
+        using var mutex = new Mutex(false, mutexName);
+        var owner = new Thread(() => mutex.WaitOne()) { IsBackground = true };
+        owner.Start();
+        Assert.IsTrue(owner.Join(TimeSpan.FromSeconds(5)));
+
+        var transport = new FakeTransport { Collections = [BatteryCollection] };
+        transport.Session.Reports.Enqueue(DataReport(89));
+        var provider = new AttackSharkBatteryProvider(transport, mutexName);
+        var abandoned = provider.ProbeBattery(CancellationToken.None);
+        Assert.AreEqual(BatteryStatus.Error, abandoned.Snapshot.Status);
+        Assert.IsNull(abandoned.Candidate);
+        Assert.AreEqual(0, transport.OpenCount);
+
+        // A different thread cannot reenter the mutex if the failed probe left it owned.
+        R5UltraProbeResult? recovered = null;
+        var next = new Thread(() => recovered = provider.ProbeBattery(CancellationToken.None)) { IsBackground = true };
+        next.Start();
+        Assert.IsTrue(next.Join(TimeSpan.FromSeconds(5)));
+        Assert.AreEqual((byte?)89, recovered?.Candidate);
+    }
+
+    [TestMethod]
     public void PreviousMeasurementIsNotExposedAsCurrentAfterDisconnect()
     {
         var lastMeasurement = new BatteryMeasurement(89, DateTimeOffset.UnixEpoch, BatteryAccuracy.Estimated);
@@ -143,6 +261,7 @@ public sealed class AttackSharkBatteryProviderTests
         public Queue<byte[]> Reports { get; } = new();
         public IOException? ReadError { get; set; }
         public Action? AfterSend { get; set; }
+        public Action<int>? BeforeRead { get; set; }
         public int SendCount { get; private set; }
         public int ReadCount { get; private set; }
         public bool Disposed { get; private set; }
@@ -158,6 +277,7 @@ public sealed class AttackSharkBatteryProviderTests
         {
             Assert.AreEqual((byte)0, reportId);
             ReadCount++;
+            BeforeRead?.Invoke(ReadCount);
             if (ReadError is { } error)
             {
                 throw error;

@@ -9,8 +9,10 @@ internal static class TrayPlacement
     {
         // Work entirely in screen pixels; WPF measures the panel in DIPs.
         int gap = Scale(8, dpi);
-        int width = Math.Min(Scale(panel.Width, dpi), work.Width - 2 * gap);
-        int height = Math.Min(Scale(panel.Height, dpi), work.Height - 2 * gap);
+        int horizontalMargin = Math.Min(gap, (work.Width - 1) / 2);
+        int verticalMargin = Math.Min(gap, (work.Height - 1) / 2);
+        int width = Math.Min(Scale(panel.Width, dpi), work.Width - 2 * horizontalMargin);
+        int height = Math.Min(Scale(panel.Height, dpi), work.Height - 2 * verticalMargin);
         int centerX = icon.Left + icon.Width / 2;
         int centerY = icon.Top + icon.Height / 2;
         int fromBottom = work.Bottom - centerY;
@@ -33,8 +35,8 @@ internal static class TrayPlacement
             x = icon.Right + gap;
 
         return new Rectangle(
-            Math.Clamp(x, work.Left + gap, work.Right - width - gap),
-            Math.Clamp(y, work.Top + gap, work.Bottom - height - gap),
+            Math.Clamp(x, work.Left + horizontalMargin, work.Right - width - horizontalMargin),
+            Math.Clamp(y, work.Top + verticalMargin, work.Bottom - height - verticalMargin),
             width, height);
     }
 

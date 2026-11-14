@@ -4,9 +4,12 @@ namespace PeriPulse.Devices.AttackShark;
 
 internal sealed record R5UltraProbeResult(BatterySnapshot Snapshot, byte? Candidate = null);
 
-internal sealed class AttackSharkBatteryProvider(IHidTransport transport) : IBatteryProvider
+internal sealed class AttackSharkBatteryProvider(
+    IHidTransport transport, string transactionMutexName = AttackSharkBatteryProvider.TransactionMutexName) : IBatteryProvider
 {
     public const string DeviceName = "Attack Shark R5 Ultra";
+    internal const string TransactionMutexName = @"Global\PeriPulse.R5Ultra.373E-0047.Battery";
+    private static readonly TimeSpan TransactionLockTimeout = TimeSpan.FromMilliseconds(500);
     public static readonly HidDeviceId ReceiverId = new(0x373e, 0x0047);
     public string Name => DeviceName;
 
@@ -39,34 +42,77 @@ internal sealed class AttackSharkBatteryProvider(IHidTransport transport) : IBat
                 return new R5UltraProbeResult(snapshot);
             }
 
-            cancellationToken.ThrowIfCancellationRequested();
-            using var session = transport.OpenFeatureSession(candidates[0]);
-            cancellationToken.ThrowIfCancellationRequested();
-            session.SendFeatureReport(R5UltraProtocol.CreateBatteryRequest());
-
-            for (int read = 0; read <= R5UltraProtocol.MaxFollowUpReads; read++)
-            {
-                cancellationToken.WaitHandle.WaitOne(R5UltraProtocol.ResponseDelay);
-                cancellationToken.ThrowIfCancellationRequested();
-                var report = session.GetFeatureReport(R5UltraProtocol.ReportId);
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!R5UltraProtocol.IsAcknowledgment(report))
-                {
-                    byte? candidate = R5UltraProtocol.ReadCandidate(report);
-                    return new R5UltraProbeResult(snapshot with
-                    {
-                        Detail = candidate.HasValue ? null : "Формат ответа HID не совпал с протоколом R5 Ultra."
-                    }, candidate);
-                }
-            }
-
-            return new R5UltraProbeResult(snapshot with { Detail = "Приёмник вернул квитанцию без данных о заряде." });
+            return ProbeWithLock(candidates[0], snapshot, cancellationToken);
         }
         catch (IOException ex)
         {
-            return new R5UltraProbeResult(new BatterySnapshot(BatteryStatus.Error, Detail: ex.Message));
+            return ProbeError(ex.Message);
         }
     }
+
+    private R5UltraProbeResult ProbeWithLock(HidCollection collection, BatterySnapshot snapshot, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var mutex = new Mutex(initiallyOwned: false, transactionMutexName);
+            bool ownsMutex = false;
+            try
+            {
+                try
+                {
+                    ownsMutex = WaitHandle.WaitAny([cancellationToken.WaitHandle, mutex], TransactionLockTimeout) == 1;
+                }
+                catch (AbandonedMutexException)
+                {
+                    // The wait granted ownership, but the previous exchange may have stopped midway.
+                    ownsMutex = true;
+                    return ProbeError("Предыдущий опрос USB-приёмника был прерван. Повторите обновление.");
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!ownsMutex)
+                    return ProbeError("USB-приёмник занят другим процессом PeriPulse.");
+
+                return ReadBattery(collection, snapshot, cancellationToken);
+            }
+            finally
+            {
+                if (ownsMutex)
+                    mutex.ReleaseMutex();
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or WaitHandleCannotBeOpenedException)
+        {
+            return ProbeError("Не удалось получить доступ к блокировке опроса USB-приёмника.");
+        }
+    }
+
+    private R5UltraProbeResult ReadBattery(HidCollection collection, BatterySnapshot snapshot, CancellationToken cancellationToken)
+    {
+        using var session = transport.OpenFeatureSession(collection);
+        cancellationToken.ThrowIfCancellationRequested();
+        session.SendFeatureReport(R5UltraProtocol.CreateBatteryRequest());
+
+        for (int read = 0; read <= R5UltraProtocol.MaxFollowUpReads; read++)
+        {
+            cancellationToken.WaitHandle.WaitOne(R5UltraProtocol.ResponseDelay);
+            cancellationToken.ThrowIfCancellationRequested();
+            var report = session.GetFeatureReport(R5UltraProtocol.ReportId);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!R5UltraProtocol.IsAcknowledgment(report))
+            {
+                byte? candidate = R5UltraProtocol.ReadCandidate(report);
+                return new R5UltraProbeResult(snapshot with
+                {
+                    Detail = candidate.HasValue ? null : "Формат ответа HID не совпал с протоколом R5 Ultra."
+                }, candidate);
+            }
+        }
+
+        return new R5UltraProbeResult(snapshot with { Detail = "Приёмник вернул квитанцию без данных о заряде." });
+    }
+
+    private static R5UltraProbeResult ProbeError(string detail) => new(new BatterySnapshot(BatteryStatus.Error, Detail: detail));
 
     private static BatterySnapshot DescribeReceiver(IReadOnlyList<HidCollection> collections)
     {

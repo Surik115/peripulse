@@ -9,7 +9,13 @@ namespace PeriPulse.Desktop;
 
 public partial class TrayPanel : Window
 {
-    internal TrayPanel() => InitializeComponent();
+    private readonly System.Drawing.Size _preferredSize;
+
+    internal TrayPanel()
+    {
+        InitializeComponent();
+        _preferredSize = new System.Drawing.Size((int)Width, (int)Height);
+    }
 
     internal void Render(IReadOnlyList<DeviceCard> cards) => Cards.ItemsSource = cards;
 
@@ -21,19 +27,30 @@ public partial class TrayPanel : Window
         if (!GetMonitorInfo(monitor, ref info))
             return;
 
-        var work = Rectangle.FromLTRB(info.Work.Left, info.Work.Top, info.Work.Right, info.Work.Bottom);
+        ShowWithin(icon, Rectangle.FromLTRB(info.Work.Left, info.Work.Top, info.Work.Right, info.Work.Bottom));
+    }
+
+    internal void ShowWithin(Rectangle icon, Rectangle work)
+    {
+        if (work.Width <= 0 || work.Height <= 0)
+            return;
+
         nint handle = new WindowInteropHelper(this).EnsureHandle();
         // Move the hidden HWND onto the target monitor before asking Windows for its DPI.
         const uint noActivate = 0x0010, keepSize = 0x0001, keepZOrder = 0x0004;
-        if (!IsVisible)
-            _ = SetWindowPos(handle, 0, work.Left, work.Top, 0, 0, noActivate | keepSize | keepZOrder);
+        if (!IsVisible && !SetWindowPos(handle, 0, work.Left, work.Top, 0, 0, noActivate | keepSize | keepZOrder))
+            return;
 
         int dpi = (int)GetDpiForWindow(handle);
         if (dpi == 0)
             return;
 
-        var bounds = TrayPlacement.Place(icon, work, new System.Drawing.Size((int)Width, (int)Height), dpi);
-        _ = SetWindowPos(handle, 0, bounds.X, bounds.Y, 0, 0, noActivate | keepSize | keepZOrder);
+        var bounds = TrayPlacement.Place(icon, work, _preferredSize, dpi);
+        // Keep WPF layout and the native window in sync. The Shell uses physical pixels.
+        Width = bounds.Width * 96.0 / dpi;
+        Height = bounds.Height * 96.0 / dpi;
+        if (!SetWindowPos(handle, 0, bounds.X, bounds.Y, bounds.Width, bounds.Height, noActivate | keepZOrder))
+            return;
         if (!IsVisible)
             Show();
     }
