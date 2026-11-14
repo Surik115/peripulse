@@ -32,15 +32,13 @@ public sealed class DeviceCardTests
         var cards = DeviceCard.FromSnapshots("Attack Shark R5 Ultra", new BatterySnapshot(BatteryStatus.Available, measurement),
             "Logitech G435 SE", new(BatteryStatus.Unknown));
 
-        Assert.HasCount(3, cards);
+        Assert.HasCount(2, cards);
+        Assert.AreEqual("Attack Shark R5 Ultra", cards[0].Name);
         Assert.AreEqual($"{percent}%", cards[0].Charge);
         Assert.AreEqual(low ? ChargeTone.Warning : ChargeTone.Accent, cards[0].Tone);
         Assert.AreEqual("Logitech G435 SE", cards[1].Name);
         Assert.AreEqual("Нет данных", cards[1].Status);
         Assert.IsFalse(cards[1].HasCharge);
-        Assert.AreEqual("AJAZZ AK832", cards[2].Name);
-        Assert.AreEqual("Не поддерживается", cards[2].Status);
-        Assert.IsFalse(cards[2].HasCharge);
     }
 
     [TestMethod]

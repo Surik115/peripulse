@@ -4,7 +4,7 @@ using PeriPulse.Monitoring;
 
 namespace PeriPulse.Desktop;
 
-internal enum DeviceKind { Mouse, Headset, Keyboard }
+internal enum DeviceKind { Mouse, Headset }
 internal enum ChargeTone { Muted, Accent, Warning }
 
 internal sealed record DeviceCard(string Name, DeviceKind Kind, string Status, int? Percent = null,
@@ -12,8 +12,6 @@ internal sealed record DeviceCard(string Name, DeviceKind Kind, string Status, i
 {
     public bool HasCharge => Percent.HasValue;
     public string Charge => Percent is int percent ? $"{(Approximate ? "≈" : "")}{percent}%" : "—";
-
-    private static readonly DeviceCard Keyboard = new("AJAZZ AK832", DeviceKind.Keyboard, "Не поддерживается");
 
     public static IReadOnlyList<DeviceCard> FromSnapshots(string mouseName, BatterySnapshot snapshot,
         string headsetName, BatterySnapshot headset)
@@ -32,7 +30,7 @@ internal sealed record DeviceCard(string Name, DeviceKind Kind, string Status, i
             not null => ChargeTone.Accent,
             _ => snapshot.Status == BatteryStatus.Error ? ChargeTone.Warning : ChargeTone.Muted
         };
-        return [new DeviceCard(mouseName, DeviceKind.Mouse, status, percent, tone), HeadsetCard(headsetName, headset), Keyboard];
+        return [new DeviceCard(mouseName, DeviceKind.Mouse, status, percent, tone), HeadsetCard(headsetName, headset)];
     }
 
     private static DeviceCard HeadsetCard(string name, BatterySnapshot snapshot) => snapshot switch

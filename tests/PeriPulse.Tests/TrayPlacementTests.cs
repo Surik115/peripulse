@@ -23,12 +23,12 @@ public sealed class TrayPlacementTests
             "left" => new Rectangle(-25, 820, 20, 20),
             _ => new Rectangle(1605, 820, 20, 20)
         };
-        var panel = TrayPlacement.Place(icon, work, new Size(322, 228), dpi);
+        var panel = TrayPlacement.Place(icon, work, new Size(322, 170), dpi);
 
         Assert.IsTrue(work.Contains(panel));
         Assert.IsFalse(panel.IntersectsWith(icon));
         Assert.AreEqual(dpi switch { 96 => 322, 120 => 403, 144 => 483, _ => 644 }, panel.Width);
-        Assert.AreEqual(dpi switch { 96 => 228, 120 => 285, 144 => 342, _ => 456 }, panel.Height);
+        Assert.AreEqual(dpi switch { 96 => 170, 120 => 213, 144 => 255, _ => 340 }, panel.Height);
         Assert.IsTrue(taskbarSide switch
         {
             "bottom" => panel.Bottom < icon.Top,
@@ -93,8 +93,8 @@ public sealed class TrayPlacementTests
         var panel = new TrayPanel();
         try
         {
-            var work = new Rectangle(0, 0, 280, 190);
-            var icon = new Rectangle(245, 195, 20, 20);
+            var work = new Rectangle(0, 0, 280, 150);
+            var icon = new Rectangle(245, 155, 20, 20);
             var preferred = new Size((int)panel.Width, (int)panel.Height);
             panel.ShowWithin(icon, work);
 
