@@ -1,5 +1,7 @@
 # PeriPulse
 
+[English version](README.en.md) · [Лицензия MIT](LICENSE)
+
 PeriPulse — приложение Windows 11 для мониторинга заряда Attack Shark R5 Ultra (`373E:0047`) и Logitech G435 SE через приёмник LIGHTSPEED `046D:0ACB`, USB-ревизия `0009`. Оценка заряда гарнитуры рассчитана по напряжению и обозначена знаком `≈`.
 
 ## Запуск
@@ -45,3 +47,7 @@ dotnet test tests/PeriPulse.Tests -c Release -warnaserror
 - [Архитектура](docs/ARCHITECTURE.md)
 - [Протокол, наблюдения Windows и проверка на мыши](docs/DEVICE_PROTOCOLS.md)
 - [Порядок развития](docs/ROADMAP.md)
+
+## Лицензия
+
+Проект распространяется по [лицензии MIT](LICENSE). Уведомления о сторонних компонентах приведены в [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md).
